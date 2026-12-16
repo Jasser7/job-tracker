@@ -11,22 +11,29 @@ import 'models.dart';
 ///
 /// The whole list is one JSON blob in shared_preferences: it keeps the app
 /// offline-first with no backend, and the list is small enough that rewriting
-/// it on every change costs nothing.
+/// it on every change costs nothing. The user's source list sits next to it.
 class AppStore extends ChangeNotifier {
   AppStore({this.storageKey = 'job_tracker.applications.v1'});
 
   final String storageKey;
   final List<JobApplication> _items = [];
+  List<String> _sources = [...kDefaultSources];
   bool _loaded = false;
   bool _dark = false;
   DateTime _today = dayOnly(DateTime.now());
 
   List<JobApplication> get items => List.unmodifiable(_items);
+
+  /// The default sources first, then every source the user added, in the order
+  /// they added them. A source stays here even when no application uses it.
+  List<String> get sources => List.unmodifiable(_sources);
   bool get loaded => _loaded;
   bool get dark => _dark;
   DateTime get today => _today;
 
   static const followUpGap = Duration(days: 7);
+
+  String get _sourcesKey => '$storageKey.sources';
 
   Future<void> load({DateTime? now}) async {
     _today = dayOnly(now ?? DateTime.now());
@@ -36,8 +43,26 @@ class AppStore extends ChangeNotifier {
     _items
       ..clear()
       ..addAll(decode(raw));
+    final storedSources = prefs.getStringList(_sourcesKey);
+    _sources = _mergeSources(storedSources ?? kDefaultSources);
+    // An application may name a source that predates the stored list.
+    for (final item in _items) {
+      _rememberSource(item.source, notify: false);
+    }
     _loaded = true;
     notifyListeners();
+  }
+
+  /// Defaults first and deduplicated, then whatever else was stored.
+  static List<String> _mergeSources(List<String> stored) {
+    final merged = <String>[];
+    for (final name in [...kDefaultSources, ...stored]) {
+      final clean = name.trim();
+      if (clean.isEmpty) continue;
+      if (merged.any((existing) => existing.toLowerCase() == clean.toLowerCase())) continue;
+      merged.add(clean);
+    }
+    return merged;
   }
 
   /// Parses stored JSON, tolerating a missing or corrupt payload.
@@ -61,6 +86,33 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _saveSources() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_sourcesKey, _sources);
+  }
+
+  void _rememberSource(String name, {bool notify = true}) {
+    final clean = name.trim();
+    if (clean.isEmpty) return;
+    if (_sources.any((existing) => existing.toLowerCase() == clean.toLowerCase())) return;
+    _sources.add(clean);
+    if (notify) notifyListeners();
+  }
+
+  /// Adds a source the user typed. Returns the stored name, which is the
+  /// existing one when the name is already in the list (matched ignoring case
+  /// and surrounding spaces), or null when the name is empty.
+  Future<String?> addSource(String name) async {
+    final clean = name.trim();
+    if (clean.isEmpty) return null;
+    final existing = _sources.where((source) => source.toLowerCase() == clean.toLowerCase());
+    if (existing.isNotEmpty) return existing.first;
+    _sources.add(clean);
+    await _saveSources();
+    notifyListeners();
+    return clean;
+  }
+
   Future<void> setDark(bool value) async {
     _dark = value;
     final prefs = await SharedPreferences.getInstance();
@@ -69,21 +121,23 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Adds a new application. The first follow-up lands [followUpGap] after the
-  /// application date, or null when the application is already closed.
+  /// application date, or null when the application is already closed. A source
+  /// typed on the form joins the source list.
   Future<JobApplication> add({
     required String company,
     required String role,
-    required Source source,
+    required String source,
     required DateTime appliedAt,
     required AppStatus status,
     String notes = '',
     DateTime? followUpAt,
   }) async {
+    final sourceName = await addSource(source) ?? kDefaultSources.last;
     final item = JobApplication(
       id: 'app-${DateTime.now().microsecondsSinceEpoch}',
       company: company.trim(),
       role: role.trim(),
-      source: source,
+      source: sourceName,
       appliedAt: dayOnly(appliedAt),
       status: status,
       followUpAt: status.isActive ? dayOnly(followUpAt ?? appliedAt.add(followUpGap)) : null,
@@ -98,7 +152,9 @@ class AppStore extends ChangeNotifier {
   Future<void> update(JobApplication item) async {
     final index = _items.indexWhere((existing) => existing.id == item.id);
     if (index == -1) return;
-    _items[index] = item;
+    _rememberSource(item.source, notify: false);
+    await _saveSources();
+    _items[index] = item.copyWith(source: item.source.trim().isEmpty ? kDefaultSources.last : item.source.trim());
     await _save();
   }
 
@@ -162,10 +218,11 @@ class AppStore extends ChangeNotifier {
 
   /// Test and demo helper: fill the store without touching the device.
   @visibleForTesting
-  void seed(List<JobApplication> items, {bool dark = false}) {
+  void seed(List<JobApplication> items, {bool dark = false, List<String>? sources}) {
     _items
       ..clear()
       ..addAll(items);
+    _sources = _mergeSources(sources ?? [...kDefaultSources, ...items.map((item) => item.source)]);
     _dark = dark;
     _loaded = true;
     notifyListeners();
