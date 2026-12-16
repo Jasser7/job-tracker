@@ -3,7 +3,7 @@ import '../data/models.dart';
 class SourceStat {
   const SourceStat({required this.source, required this.total, required this.responses});
 
-  final Source source;
+  final String source;
   final int total;
   final int responses;
 
@@ -30,6 +30,8 @@ class Stats {
   final int rejections;
   final int open;
   final int dueFollowUps;
+
+  /// One row per source that actually has applications, busiest first.
   final List<SourceStat> bySource;
 
   /// Applications per month, oldest first, as (year, month, count).
@@ -47,17 +49,18 @@ class Stats {
     final open = items.where((item) => item.isOpen).length;
     final due = items.where((item) => item.followUpAt != null && !item.followUpAt!.isAfter(today)).length;
 
-    final bySource = <SourceStat>[];
-    for (final source in Source.values) {
-      final group = items.where((item) => item.source == source).toList();
-      if (group.isEmpty) continue;
-      bySource.add(SourceStat(
-        source: source,
-        total: group.length,
-        responses: group.where((item) => item.status.isResponse).length,
-      ));
+    final groups = <String, List<JobApplication>>{};
+    for (final item in items) {
+      groups.putIfAbsent(item.source, () => []).add(item);
     }
-    bySource.sort((a, b) => b.total.compareTo(a.total));
+    final bySource = groups.entries
+        .map((entry) => SourceStat(
+              source: entry.key,
+              total: entry.value.length,
+              responses: entry.value.where((item) => item.status.isResponse).length,
+            ))
+        .toList()
+      ..sort((a, b) => a.total == b.total ? a.source.compareTo(b.source) : b.total.compareTo(a.total));
 
     final buckets = <String, (int, int, int)>{};
     for (final item in items) {
