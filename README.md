@@ -6,20 +6,24 @@ you answers.
 
 Everything is stored on the device. No account, no backend, no network calls.
 
-**Live web build (open it on a phone):** https://jasser7.github.io/job-tracker/
-
 ## Features
 
 - **Applications list** — company, role, source, applied date and status at a glance,
   with search and status filters (all / replied / interview / offer / rejected).
 - **Five-stage pipeline** — اتقدمت → اتردّ عليّ → مقابلة → عرض شغل / رفض. Moving a card
   to a new stage appends to its history, so each application keeps its own timeline.
+- **Sources you define** — five defaults ship with the app (LinkedIn, Wuzzuf, إيميل,
+  ترشيح, مكان تاني). Tapping مكان تاني opens a text field, so any source you invent
+  ("موقع الشركة", "فيسبوك", "معرض توظيف") is saved, shown as a chip next time and gets
+  its own row in the statistics. Picking ترشيح asks for the name of the person who
+  referred you and stores it as "ترشيح - محمد", so referrals keep the name that makes
+  them useful.
 - **Follow-up reminders** — every open application gets a follow-up day one week after
   applying. The follow-up tab splits what is due today or late from what is coming in
   the next seven days, with one tap to say "I chased them" (pushes it a week out) or
   to close the application.
 - **Statistics** — response rate, interviews, offers, rejections, open applications,
-  reply rate per source (LinkedIn, Wuzzuf, email, referral, other) and applications
+  reply rate for every source you have used (defaults and your own) and applications
   per month.
 - **Light and dark themes**, Arabic UI, IBM Plex Sans Arabic bundled as an asset so
   the text renders the same on every platform.
@@ -33,6 +37,10 @@ Everything is stored on the device. No account, no backend, no network calls.
 | --- | --- | --- |
 | ![applications](screenshots/home.png) | ![follow-ups](screenshots/followups.png) | ![statistics](screenshots/stats.png) |
 
+| New source | Referral name | Statistics with custom sources |
+| --- | --- | --- |
+| ![new source](screenshots/sources.png) | ![referral](screenshots/referral.png) | ![statistics](screenshots/stats.png) |
+
 | Application detail | New application | Dark theme |
 | --- | --- | --- |
 | ![detail](screenshots/detail.png) | ![editor](screenshots/editor.png) | ![dark](screenshots/dark.png) |
@@ -45,7 +53,7 @@ Screenshots come from the compiled web build, driven in a headless browser.
 flutter pub get
 flutter run              # phone or emulator
 flutter run -d chrome    # web
-flutter test             # 16 unit and widget tests
+flutter test             # 24 unit and widget tests
 flutter analyze          # clean
 ```
 
