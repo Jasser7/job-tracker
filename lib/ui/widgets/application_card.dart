@@ -94,7 +94,7 @@ class ApplicationCard extends StatelessWidget {
                   const SizedBox(width: 12),
                   Icon(Icons.link_rounded, size: 13, color: muted),
                   const SizedBox(width: 4),
-                  Text(item.source.label, style: Theme.of(context).textTheme.bodySmall),
+                  Text(item.source, style: Theme.of(context).textTheme.bodySmall),
                   const Spacer(),
                   if (item.followUpAt != null)
                     Row(
