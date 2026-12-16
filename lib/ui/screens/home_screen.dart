@@ -276,7 +276,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Text(item.company, style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 2),
                       Text(
-                        '${item.role} · ${item.source.label}',
+                        '${item.role} · ${item.source}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
                       ),
                     ],
@@ -433,7 +433,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Row(
                     children: [
-                      Text(row.source.label, style: Theme.of(context).textTheme.bodyMedium),
+                      Text(row.source, style: Theme.of(context).textTheme.bodyMedium),
                       const Spacer(),
                       Text('${row.responses}/${row.total} · ${row.ratePercent}%',
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted)),

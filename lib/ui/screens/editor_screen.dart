@@ -5,10 +5,19 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key, required this.store, this.existing});
+  const EditorScreen({
+    super.key,
+    required this.store,
+    this.existing,
+    this.openSourceDialogOnStart = false,
+  });
 
   final AppStore store;
   final JobApplication? existing;
+
+  /// Used by the screenshot entrypoint to show the "new source" dialog on the
+  /// first frame; never set by the app itself.
+  final bool openSourceDialogOnStart;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -19,13 +28,17 @@ class _EditorScreenState extends State<EditorScreen> {
   late final TextEditingController _company;
   late final TextEditingController _role;
   late final TextEditingController _notes;
-  late Source _source;
+  late String _source;
+  final TextEditingController _referrer = TextEditingController();
   late AppStatus _status;
   late DateTime _appliedAt;
   DateTime? _followUpAt;
   bool _saving = false;
 
   bool get _isEdit => widget.existing != null;
+
+  /// The referral name joins the source, so "ترشيح" becomes "ترشيح - محمد".
+  String get _effectiveSource => composeSource(_source, _referrer.text);
 
   @override
   void initState() {
@@ -34,12 +47,16 @@ class _EditorScreenState extends State<EditorScreen> {
     _company = TextEditingController(text: existing?.company ?? '');
     _role = TextEditingController(text: existing?.role ?? '');
     _notes = TextEditingController(text: existing?.notes ?? '');
-    _source = existing?.source ?? Source.linkedin;
+    _source = existing?.source ?? widget.store.sources.first;
+    if (existing != null) _referrer.text = referralName(existing.source);
     _status = existing?.status ?? AppStatus.applied;
     _appliedAt = existing?.appliedAt ?? widget.store.today;
     _followUpAt = existing != null
         ? existing.followUpAt
         : widget.store.today.add(AppStore.followUpGap);
+    if (widget.openSourceDialogOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _addSource());
+    }
   }
 
   @override
@@ -47,6 +64,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _company.dispose();
     _role.dispose();
     _notes.dispose();
+    _referrer.dispose();
     super.dispose();
   }
 
@@ -72,6 +90,41 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  /// Asks for a new source name and selects it, so a source the user invents is
+  /// usable straight away and is remembered for next time.
+  Future<void> _addSource() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('مصدر جديد', style: TextStyle(fontFamily: 'PlexArabic')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          style: const TextStyle(fontFamily: 'PlexArabic'),
+          decoration: const InputDecoration(hintText: 'مثال: موقع الشركة، فيسبوك، معرض توظيف'),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'PlexArabic')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('ضيف',
+                style: TextStyle(fontFamily: 'PlexArabic', fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+    final stored = await widget.store.addSource(name);
+    if (stored == null || !mounted) return;
+    setState(() => _source = stored);
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -80,7 +133,7 @@ class _EditorScreenState extends State<EditorScreen> {
       await widget.store.add(
         company: _company.text,
         role: _role.text,
-        source: _source,
+        source: _effectiveSource,
         appliedAt: _appliedAt,
         status: _status,
         notes: _notes.text,
@@ -90,7 +143,7 @@ class _EditorScreenState extends State<EditorScreen> {
       var updated = existing.copyWith(
         company: _company.text.trim(),
         role: _role.text.trim(),
-        source: _source,
+        source: _effectiveSource,
         appliedAt: _appliedAt,
         notes: _notes.text.trim(),
         followUpAt: _followUpAt,
@@ -143,10 +196,11 @@ class _EditorScreenState extends State<EditorScreen> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: Source.values.map((source) {
+              children: [
+                ...widget.store.sources.map((source) {
                 final selected = _source == source;
                 return ChoiceChip(
-                  label: Text(source.label,
+                  label: Text(source,
                       style: TextStyle(
                         fontFamily: 'PlexArabic',
                         fontSize: 12.5,
@@ -160,10 +214,29 @@ class _EditorScreenState extends State<EditorScreen> {
                   selectedColor: const Color(0xFF1D4ED8),
                   backgroundColor: dark ? const Color(0xFF1A212A) : Colors.white,
                   side: BorderSide(color: dark ? const Color(0xFF2A333E) : const Color(0xFFE2E7EC)),
-                  onSelected: (_) => setState(() => _source = source),
+                  onSelected: (_) {
+                    if (source == kOtherSource && !selected) {
+                      _addSource();
+                      return;
+                    }
+                    setState(() {
+                      _source = source;
+                      if (isReferralSource(source)) _referrer.text = referralName(source);
+                    });
+                  },
                 );
-              }).toList(),
+                }),
+              ],
             ),
+            if (isReferralSource(_source)) ...[
+              const SizedBox(height: 16),
+              _label('اسم اللي رشّحك'),
+              TextField(
+                controller: _referrer,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(hintText: 'مثال: محمد'),
+              ),
+            ],
             const SizedBox(height: 16),
             _label('الحالة'),
             DropdownButtonFormField<AppStatus>(
