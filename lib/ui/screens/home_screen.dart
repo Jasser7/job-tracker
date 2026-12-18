@@ -189,6 +189,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   body: store.items.isEmpty
                       ? 'ابدأ بأول تقديم وشوف الردود والمتابعات في مكان واحد.'
                       : 'جرّب فلتر تاني أو دوّر باسم تاني.',
+                  actionLabel: store.items.isEmpty ? 'أضف أول تقديم' : null,
+                  onAction: store.items.isEmpty ? _openEditor : null,
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
@@ -349,6 +351,8 @@ class _HomeScreenState extends State<HomeScreen> {
         icon: Icons.bar_chart_rounded,
         title: 'الإحصائيات هتظهر هنا',
         body: 'ضيف تقديماتك وهنحسب لك نسبة الردود وأحسن مصدر بيجيب نتيجة.',
+        actionLabel: 'أضف أول تقديم',
+        onAction: _openEditor,
       );
     }
     final maxMonth = stats.perMonth.isEmpty
@@ -554,7 +558,11 @@ class _HomeScreenState extends State<HomeScreen> {
           fontFamily: 'PlexArabic', fontSize: 11.5, fontWeight: FontWeight.w600, color: color));
 
   Widget _empty(BuildContext context,
-      {required IconData icon, required String title, required String body}) {
+      {required IconData icon,
+      required String title,
+      required String body,
+      String? actionLabel,
+      VoidCallback? onAction}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final muted = dark ? Palette.darkMuted : Palette.muted;
     return Center(
@@ -580,6 +588,25 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(body,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted)),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onAction,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Palette.brand,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  textStyle: const TextStyle(
+                      fontFamily: 'PlexArabic',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                ),
+                label: Text(actionLabel),
+              ),
+            ],
           ],
         ),
       ),
